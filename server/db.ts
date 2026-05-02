@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import type { InsertUser, Channel, InsertChannel, ViewerStat } from "../drizzle/schema";
+import { users, channels, viewerStats } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -89,4 +90,99 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+// Channel queries
+export async function createChannel(channel: InsertChannel): Promise<Channel | undefined> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot create channel: database not available");
+    return undefined;
+  }
+
+  try {
+    const result = await db.insert(channels).values(channel);
+    const id = (result as any).insertId;
+    const created = await db.select().from(channels).where(eq(channels.id, id)).limit(1);
+    return created.length > 0 ? created[0] : undefined;
+  } catch (error) {
+    console.error("[Database] Failed to create channel:", error);
+    throw error;
+  }
+}
+
+export async function getChannelsByUserId(userId: number): Promise<Channel[]> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot get channels: database not available");
+    return [];
+  }
+
+  try {
+    return await db.select().from(channels).where(eq(channels.userId, userId));
+  } catch (error) {
+    console.error("[Database] Failed to get channels:", error);
+    throw error;
+  }
+}
+
+export async function getChannelById(id: number): Promise<Channel | undefined> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot get channel: database not available");
+    return undefined;
+  }
+
+  try {
+    const result = await db.select().from(channels).where(eq(channels.id, id)).limit(1);
+    return result.length > 0 ? result[0] : undefined;
+  } catch (error) {
+    console.error("[Database] Failed to get channel:", error);
+    throw error;
+  }
+}
+
+export async function updateChannel(id: number, data: Partial<InsertChannel>): Promise<Channel | undefined> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot update channel: database not available");
+    return undefined;
+  }
+
+  try {
+    await db.update(channels).set(data).where(eq(channels.id, id));
+    return getChannelById(id);
+  } catch (error) {
+    console.error("[Database] Failed to update channel:", error);
+    throw error;
+  }
+}
+
+export async function deleteChannel(id: number): Promise<boolean> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot delete channel: database not available");
+    return false;
+  }
+
+  try {
+    await db.delete(channels).where(eq(channels.id, id));
+    return true;
+  } catch (error) {
+    console.error("[Database] Failed to delete channel:", error);
+    throw error;
+  }
+}
+
+export async function getChannelStats(channelId: number): Promise<ViewerStat[]> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot get stats: database not available");
+    return [];
+  }
+
+  try {
+    return await db.select().from(viewerStats).where(eq(viewerStats.channelId, channelId));
+  } catch (error) {
+    console.error("[Database] Failed to get stats:", error);
+    throw error;
+  }
+}

@@ -1,10 +1,11 @@
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, router } from "./_core/trpc";
+import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
+import { z } from "zod";
+import { createChannel, getChannelsByUserId, getChannelById, updateChannel, deleteChannel, getChannelStats } from "./db";
 
 export const appRouter = router({
-    // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
@@ -17,12 +18,58 @@ export const appRouter = router({
     }),
   }),
 
-  // TODO: add feature routers here, e.g.
-  // todo: router({
-  //   list: protectedProcedure.query(({ ctx }) =>
-  //     db.getUserTodos(ctx.user.id)
-  //   ),
-  // }),
+  channels: router({
+    list: protectedProcedure.query(({ ctx }) =>
+      getChannelsByUserId(ctx.user.id)
+    ),
+
+    get: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ input }) => getChannelById(input.id)),
+
+    create: protectedProcedure
+      .input(z.object({
+        name: z.string().min(1),
+        description: z.string().optional(),
+        streamUrl: z.string().url(),
+        thumbnailUrl: z.string().url().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        return createChannel({
+          userId: ctx.user.id,
+          name: input.name,
+          description: input.description,
+          streamUrl: input.streamUrl,
+          thumbnailUrl: input.thumbnailUrl,
+          isActive: 1,
+          viewerCount: 0,
+          isOnline: 0,
+        });
+      }),
+
+    update: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        name: z.string().min(1).optional(),
+        description: z.string().optional(),
+        streamUrl: z.string().url().optional(),
+        thumbnailUrl: z.string().url().optional(),
+        viewerCount: z.number().optional(),
+        isOnline: z.number().optional(),
+      }))
+      .mutation(async ({ input }) => {
+        const { id, ...data } = input;
+        return updateChannel(id, data);
+      }),
+
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => deleteChannel(input.id)),
+
+    stats: protectedProcedure
+      .input(z.object({ channelId: z.number() }))
+      .query(async ({ input }) => getChannelStats(input.channelId)),
+  }),
 });
 
 export type AppRouter = typeof appRouter;
